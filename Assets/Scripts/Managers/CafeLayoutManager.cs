@@ -365,7 +365,49 @@ public class CafeLayoutManager : MonoBehaviour
             {
                 furnitureInstance.transform.SetParent(CafeRoot.transform);
             }
+
+            bool againstWall = IsAgainstWall(cafeLayout, element);
+            foreach (PlacementVariants variants in furnitureInstance.GetComponentsInChildren<PlacementVariants>(true))
+            {
+                variants.Apply(againstWall);
+            }
         }
+    }
+
+    // True if the furniture's back (prefab +Z) faces an outer wall. Walls sit on the edge cells, so
+    // that means some footprint cell is on an edge and one step backwards from it leaves the grid.
+    // Offsets are used unrotated, matching GridSlot.AttemptItemSlot, so both agree on the footprint.
+    private static bool IsAgainstWall(LevelLayout layout, CafeElement element)
+    {
+        // Prefab back is +Z; yaw it into world space, then into grid space. Columns run toward -X
+        // and rows toward +Z (see ConvertGridToWorldPosition), so col flips sign.
+        Vector3 back = Quaternion.Euler(0, element.rotation, 0) * Vector3.forward;
+        int backCol = -Mathf.RoundToInt(back.x);
+        int backRow = Mathf.RoundToInt(back.z);
+
+        int width = layout.dimensions.cols;
+        int height = layout.dimensions.rows;
+        bool StepLeavesGrid(int col, int row)
+        {
+            int c = col + backCol;
+            int r = row + backRow;
+            return c < 0 || c >= width || r < 0 || r >= height;
+        }
+
+        GridCoord root = element.rootGridCoord;
+        if (StepLeavesGrid(root.col, root.row))
+            return true;
+
+        List<GridCoord> offsets = element.furnitureData.gridOffsets;
+        if (offsets != null)
+        {
+            foreach (GridCoord offset in offsets)
+            {
+                if (StepLeavesGrid(root.col + offset.col, root.row + offset.row))
+                    return true;
+            }
+        }
+        return false;
     }
 
     public void DestroyCafeFurniture()
