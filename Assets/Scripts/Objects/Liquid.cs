@@ -7,6 +7,7 @@ public class Liquid : MonoBehaviour
 {
     public enum UpdateMode { Normal, UnscaledTime }
     public UpdateMode updateMode;
+    public float SurfaceWorldY { get; private set; }
 
     [Tooltip("Maximum tilt of the liquid surface, in the shader's wobble units.")]
     [SerializeField]
@@ -64,6 +65,12 @@ public class Liquid : MonoBehaviour
     int layerCount;
     readonly Vector4[] layerColors = new Vector4[MaxLayers];
     readonly float[] layerHeights = new float[MaxLayers];
+
+    // True once SetLayers has given the drink at least one band.
+    public bool HasLayers => layerCount > 0;
+    // Colour of the top band, i.e. what the surface shows; already linear (see SetLayers). Only
+    // meaningful when HasLayers is true.
+    public Color TopLayerColor => layerColors[Mathf.Max(layerCount - 1, 0)];
 
     Vector3 pos;
     Vector3 lastPos;
@@ -416,6 +423,9 @@ public class Liquid : MonoBehaviour
             // Keep the surface level as a shaped glass tilts.
             surfaceWorldY += comp.y * CompensateShapeAmount;
         }
+
+        // Publish surfaceWorldY for pour VFX
+        SurfaceWorldY = surfaceWorldY;
 
         // Back-solve the shader's _FillAmount so its fixed 0.5 cut plane lands at surfaceWorldY.
         // x/z stay centered on the bounds so the wave and wobble tilt pivot there.
