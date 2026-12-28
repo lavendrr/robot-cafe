@@ -16,9 +16,9 @@ MonoBehaviour:
   prefab: {fileID: 3813000254152917980, guid: 94173a8513f5647d1bc68b05e8ce5dc1, type: 3}
   cost: 25
   gridOffsets: []
-  catalogSprite: {fileID: 21300000, guid: b97aca809040e47099053e92d8fef68a, type: 3}
+  catalogSprite: {fileID: 21300000, guid: c6dd27da9d6794c4b8b8974c5dbbed40, type: 3}
   gridSprites:
-  - {fileID: 21300000, guid: b97aca809040e47099053e92d8fef68a, type: 3}
+  - {fileID: 21300000, guid: a0a29880811dc4b089cffc8bc44e9824, type: 3}
   tooltipText: For those drinks that should never see the light of day.\n\n>Usable
   isSellable: 1
   validAreas: 0000000001000000

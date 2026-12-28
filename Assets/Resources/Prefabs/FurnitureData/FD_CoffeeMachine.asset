@@ -18,10 +18,12 @@ MonoBehaviour:
   gridOffsets:
   - col: 1
     row: 0
-  catalogSprite: {fileID: 21300000, guid: f97150ed1bbbd47efaefd976032b4de6, type: 3}
+  catalogSprite: {fileID: 21300000, guid: 2e8d5c0b685984d349a94ec6b7540ea7, type: 3}
   gridSprites:
-  - {fileID: -229946801, guid: 1e7f7b7ef2e5443a08407be37c2726ad, type: 3}
-  - {fileID: -2021800748, guid: 1e7f7b7ef2e5443a08407be37c2726ad, type: 3}
+  - {fileID: 21300000, guid: ebe8fe0435d434f6d8680888a0e08233, type: 3}
+  - {fileID: 21300000, guid: 372a4e70209a14d65af7dc772ae52fc1, type: 3}
   tooltipText: A machine that dispenses Unleaded, Diesel, and Premium fuel.\n\n>Usable
   isSellable: 1
   validAreas: 00000000
+  bakeGridIcon: 1
+  bakeCatalogIcon: 1

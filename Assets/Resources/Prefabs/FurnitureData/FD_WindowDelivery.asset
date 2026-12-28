@@ -19,7 +19,11 @@ MonoBehaviour:
   - col: 1
     row: 0
   catalogSprite: {fileID: 21300000, guid: 15f98b145dc0b4af6a5bd26b2a487bc7, type: 3}
-  gridSprites: []
+  gridSprites:
+  - {fileID: 21300000, guid: c1d009c471ea7490cae11cd344120b2f, type: 3}
+  - {fileID: 21300000, guid: 54ca54ba35a3b4ebaa526e7e5e8adfab, type: 3}
   tooltipText: 
   isSellable: 0
   validAreas: 00000000
+  bakeGridIcon: 1
+  bakeCatalogIcon: 0
