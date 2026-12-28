@@ -7,6 +7,7 @@ using System;
 public class Cup : MonoBehaviour
 {
     bool filling = false;
+    Coroutine fillRoutine;
     [SerializeField]
     MeshRenderer drinkMeshRenderer;
     [SerializeField]
@@ -26,33 +27,40 @@ public class Cup : MonoBehaviour
         return drink.bases;
     }
 
-    public void ToggleFill(IngredientData fillType, Vector3 position)
+    // Starts pouring `fillType` in until StopFill is called. The pouring appliance owns its own
+    // animation and audio; the cup only tracks its contents.
+    public void StartFill(IngredientData fillType)
     {
-        // Fill the cup if it's empty, or do nothing if it's already full
-        var animator = transform.parent.parent.parent.gameObject.GetComponentInChildren<Animator>();
+        if (filling)
+            return;
 
+        filling = true;
+        // Make the cup un-grabbable until StopFill
+        gameObject.tag = "Untagged";
+
+        // All bases share one liquid material; per-cup colour comes from the layer bands,
+        // so assign the shared material (no per-fuel material swap, no cloning).
+        if (liquidMaterial != null && drinkMeshRenderer.sharedMaterial != liquidMaterial)
+            drinkMeshRenderer.sharedMaterial = liquidMaterial;
+        fillRoutine = StartCoroutine(Fill(fillType, 1f));
+    }
+
+    public void StopFill()
+    {
         if (!filling)
+            return;
+
+        // Stop the coroutine outright rather than letting it notice the flag, so an immediate
+        // StartFill with a different fuel can't leave the old pour running for one more tick
+        filling = false;
+        if (fillRoutine != null)
         {
-            filling = true;
-            // Make the cup un-grabbable (until it is set to be grabbable again by the animation function when finished)
-            gameObject.tag = "Untagged";
-
-            // Animate the lever
-            animator.SetTrigger("LeverPullStart");
-
-            AudioManager.Instance.PlaySFX(AudioManager.Instance.pourCoffee, position);
-
-            // All bases share one liquid material; per-cup colour comes from the layer bands,
-            // so assign the shared material (no per-fuel material swap, no cloning).
-            if (liquidMaterial != null && drinkMeshRenderer.sharedMaterial != liquidMaterial)
-                drinkMeshRenderer.sharedMaterial = liquidMaterial;
-            StartCoroutine(Fill(fillType, 1f));
+            StopCoroutine(fillRoutine);
+            fillRoutine = null;
         }
-        else
-        {
-            filling = false;
-            animator.SetTrigger("LeverPullStop");
-        }
+        Debug.Log("Stopped filling");
+        // Make the cup interactable again
+        gameObject.tag = "Grabbable";
     }
 
     // Drives the shader's liquid level from the drink's total fuel (0..100 -> 0..1). Replaces the
@@ -156,7 +164,8 @@ public class Cup : MonoBehaviour
             pourOrder.Add(fuel);
         }
 
-        while (filling)
+        // Runs until StopFill stops this coroutine
+        while (true)
         {
             drink.bases[fuel] += 1;
             UpdateFillLevel();
@@ -173,11 +182,6 @@ public class Cup : MonoBehaviour
             }
             yield return new WaitForSeconds(0.015f);
         }
-
-        Debug.Log("Stopped filling");
-        // Make the cup interactable again
-        gameObject.tag = "Grabbable";
-        yield break;
     }
 
     public bool Empty()
