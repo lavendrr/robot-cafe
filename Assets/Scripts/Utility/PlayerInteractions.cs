@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
@@ -12,6 +13,8 @@ public enum InteractableType
 public class PlayerInteractions : MonoBehaviour
 {
     public static PlayerInteractions Instance { get; private set; }
+    // Static so listeners spawned before the player (e.g. cafe objects) can subscribe without an Instance
+    public static event Action<GameObject> GrabbedObjectChanged;
 
     private PlayerInput playerInput;
     private InputAction moveAction;
@@ -112,7 +115,7 @@ public class PlayerInteractions : MonoBehaviour
             if (type == InteractableType.Grabbable)
             {
                 // Grabs the held object, disables its physics, and removes it from the slot if it is currently in one
-                grabbedObject = obj;
+                SetGrabbedObject(obj);
                 AudioManager.Instance.PlaySFX(AudioManager.Instance.pickUp, grabbedObject.transform.position);
                 if (grabbedObject.transform.parent != null && grabbedObject.transform.parent.gameObject.name == "SlotRoot")
                 {
@@ -134,15 +137,21 @@ public class PlayerInteractions : MonoBehaviour
                 grabbedObject.GetComponent<BoxCollider>().enabled = true;
                 grabbedObject.transform.parent = null;
                 grabbedObject.layer = LayerMask.NameToLayer("Default");
-                grabbedObject = null;
+                SetGrabbedObject(null);
             }
             else if (type == InteractableType.Slottable)
             {
                 // Slots the object in
                 obj.transform.Find("SlotRoot").GetComponent<Slot>().InsertObj(grabbedObject);
-                grabbedObject = null;
+                SetGrabbedObject(null);
             }
         }
+    }
+
+    private void SetGrabbedObject(GameObject obj)
+    {
+        grabbedObject = obj;
+        GrabbedObjectChanged?.Invoke(obj);
     }
 
     public bool GetGrabStatus()
