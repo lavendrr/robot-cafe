@@ -12,6 +12,10 @@ public class GridSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
     [SerializeField]
     private Image image;
     private (int, int) coords;
+    // Every cell of the item occupying this one (shared by all of them), or null when unoccupied
+    private List<GridSlot> occupiedGroup;
+    // Cells recolored by this cell's last HoverColor, so DisableHoverColor restores exactly those
+    private readonly List<GridSlot> hoverHighlighted = new();
     public FurnitureArea areaType { get; private set; } = FurnitureArea.kitchen;
 
     void Start()
@@ -44,64 +48,53 @@ public class GridSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
         if (gridItem == null)
             return false;
 
-        List<GridCoord> offsets = gridItem.GetOffsets();
-        List<Sprite> gridSprites = gridItem.furnitureData.gridSprites;
-
-        // Checks if the cell already has something slotted in
-        if (!GetOccupiedStatus(gridItem.furnitureData.validAreas))
-        {
-            // Call this next block if the item being slotted extends beyond one cell
-            if (offsets != null)
-            {
-                try
-                {
-                    // Makes a list to store the cells at the corresponding offsets
-                    List<GridSlot> offsetCells = new();
-                    // Checks the occupied status of the slot at each offset of the item, stores it in the list, and fails if any are occupied
-                    foreach (GridCoord offset in offsets)
-                    {
-                        GridSlot offsetCell = PlanningManager.Instance.gridArray[coords.Item1 + offset.row, coords.Item2 + offset.col].GetComponent<GridSlot>();
-                        if (offsetCell.GetOccupiedStatus(gridItem.furnitureData.validAreas))
-                        {
-                            return false;
-                        }
-                        offsetCells.Add(offsetCell);
-                    }
-                    // If all necessary slots were found to be empty, then set them to be occupied
-                    for (int i = 0; i < offsetCells.Count; i++)
-                    {
-                        Sprite s = (gridSprites != null && gridSprites.Count > i + 1) ? gridSprites[i + 1] : null;
-                        offsetCells[i].SetOccupiedStatus(true, s, rotation);
-                    }
-                    // root sprite
-                    Sprite rootSprite = (gridSprites != null && gridSprites.Count > 0) ? gridSprites[0] : null;
-                    SetOccupiedStatus(true, rootSprite, rotation);
-
-                    // Reparent the item and reset the previous parent
-                    dropped.transform.SetParent(transform);
-                    dropped.GetComponent<GridItem>().previousParent = transform.root;
-                }
-                catch (IndexOutOfRangeException)
-                {
-                    // If the offset is out of range of where the method is trying to check (i.e. the item is being slotted somewhere it won't fit within the grid), the method fails
-                    return false;
-                }
-            }
-            // If there are no offsets to check and this slot was unoccupied, then the method succeeds
-            else
-            {
-                Sprite rootSprite = (gridSprites != null && gridSprites.Count > 0) ? gridSprites[0] : null;
-                SetOccupiedStatus(true, rootSprite, rotation);
-                dropped.transform.SetParent(transform);
-                dropped.GetComponent<GridItem>().previousParent = transform.root;
-            }
-        }
-        else
-        {
+        // Fails if the item would leave the grid or any of its cells already has something slotted in
+        List<GridSlot> cells = GetFootprint(gridItem.GetOffsets(), out bool fits);
+        if (!fits || cells.Exists(cell => cell.GetOccupiedStatus(gridItem.furnitureData.validAreas)))
             return false;
-        }
-        
+
+        OccupyCells(cells, gridItem.furnitureData.gridSprites, rotation);
+
+        // Reparent the item and reset the previous parent
+        dropped.transform.SetParent(transform);
+        gridItem.previousParent = transform.root;
         return true;
+    }
+
+    // Occupies cells together as one item: cells[i] shows sprites[i] (root first, then each offset), and
+    // they're removed and hover-highlighted as a group
+    public static void OccupyCells(List<GridSlot> cells, List<Sprite> sprites, int rotation)
+    {
+        for (int i = 0; i < cells.Count; i++)
+        {
+            Sprite sprite = sprites != null && i < sprites.Count ? sprites[i] : null;
+            cells[i].SetOccupiedStatus(true, sprite, rotation);
+            cells[i].occupiedGroup = cells;
+        }
+    }
+
+    // This cell followed by the cell at each offset from it. fits is false if any offset leaves the grid;
+    // those offsets are left out.
+    private List<GridSlot> GetFootprint(List<GridCoord> offsets, out bool fits)
+    {
+        GameObject[,] grid = PlanningManager.Instance.gridArray;
+        var cells = new List<GridSlot> { this };
+        fits = true;
+        if (offsets == null)
+            return cells;
+
+        foreach (GridCoord offset in offsets)
+        {
+            int row = coords.Item1 + offset.row;
+            int col = coords.Item2 + offset.col;
+            if (row < 0 || row >= grid.GetLength(0) || col < 0 || col >= grid.GetLength(1))
+            {
+                fits = false;
+                continue;
+            }
+            cells.Add(grid[row, col].GetComponent<GridSlot>());
+        }
+        return cells;
     }
 
     public bool GetOccupiedStatus(List<FurnitureArea> validAreas = null)
@@ -123,15 +116,9 @@ public class GridSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
 
         if (occ)
         {
-            if (sprite != null)
-            {
-                image.color = Color.white;
-                image.sprite = sprite;
-            }
-            else
-            {
-                image.color = Color.blue;
-            }
+            // Occupied cells are shown by their sprite alone, so they keep the plain white tint
+            image.color = Color.white;
+            image.sprite = sprite;
             // apply rotation to the image rect transform
             image.rectTransform.localEulerAngles = new Vector3(0f, 0f, rotation);
         }
@@ -141,94 +128,75 @@ public class GridSlot : MonoBehaviour, IPointerEnterHandler, IPointerExitHandler
             // clear the sprite when unoccupied
             image.sprite = null;
             image.rectTransform.localEulerAngles = Vector3.zero;
+            occupiedGroup = null;
         }
 
         occupied = occ;
     }
 
-    // Called when an item is removed from a slot
+    // Called when an item is removed from a slot. Frees every cell the item occupied, as recorded when it
+    // was slotted, so it doesn't matter if the item has been rotated since.
     public void OnRemove(GridItem item)
     {
-        SetOccupiedStatus(false);
-
-        // If the item took up more than one cell, set the corresponding cells to be empty as well
-        List<GridCoord> offsets = item.GetOffsets();
-        if (offsets != null)
+        List<GridSlot> cells = occupiedGroup ?? new List<GridSlot> { this };
+        foreach (GridSlot cell in cells)
         {
-            foreach (GridCoord offset in offsets)
-            {
-                PlanningManager.Instance.gridArray[coords.Item1 + offset.row, coords.Item2 + offset.col].GetComponent<GridSlot>().SetOccupiedStatus(false);
-            }
+            cell.SetOccupiedStatus(false);
         }
     }
 
+    // Colors the cells the item would cover green, or red where it's blocked. A blocking item is
+    // highlighted red across all its cells, not just the ones overlapped.
     public void HoverColor(GridItem item)
     {
-        if (GetOccupiedStatus(item.furnitureData.validAreas))
-        {
-            image.color = Color.red;
-        }
-        else
-        {
-            image.color = Color.green;
-        }
+        DisableHoverColor(item);
 
-        List<GridCoord> offsets = item.GetOffsets();
-        List<GameObject> changedCells = new();
-
-        // If the item takes up more than one cell, set the colors for those cells as well
-        try
+        List<GridSlot> footprint = GetFootprint(item.GetOffsets(), out bool fits);
+        foreach (GridSlot cell in footprint)
         {
-            if (offsets != null)
+            bool blocked = !fits || cell.GetOccupiedStatus(item.furnitureData.validAreas);
+            Highlight(cell, blocked ? Color.red : Color.green);
+        }
+        foreach (GridSlot cell in footprint)
+        {
+            if (cell.occupiedGroup == null)
+                continue;
+            foreach (GridSlot occupantCell in cell.occupiedGroup)
             {
-                foreach (GridCoord offset in offsets)
-                {
-                    GameObject offsetCell = PlanningManager.Instance.gridArray[coords.Item1 + offset.row, coords.Item2 + offset.col];
-                    if (offsetCell.GetComponent<GridSlot>().GetOccupiedStatus(item.furnitureData.validAreas))
-                    {
-                        offsetCell.GetComponent<Image>().color = Color.red;
-                    }
-                    else
-                    {
-                        offsetCell.GetComponent<Image>().color = Color.green;
-                    }
-                    changedCells.Add(offsetCell);
-                }
+                Highlight(occupantCell, Color.red);
             }
         }
-        catch (IndexOutOfRangeException)
-        {
-            foreach (GameObject cell in changedCells)
-            {
-                cell.GetComponent<Image>().color = Color.red;
-            }
-            image.color = Color.red;
-        }
-
     }
 
     public void DisableHoverColor(GridItem item)
     {
-        // Set this cell's color back to blue if occupied, yellow if empty & dining, or white if empty and non-kitchen
-        image.color = GetOccupiedStatus() ? Color.blue : areaType == FurnitureArea.dining ? Color.yellow : Color.white;
-        try
+        foreach (GridSlot cell in hoverHighlighted)
         {
-            // If the item took up more than one cell, set the corresponding cells to be empty as well
-            List<GridCoord> offsets = item.GetOffsets();
-            if (offsets != null)
-            {
-                foreach (GridCoord offset in offsets)
-                {
-                    GameObject cell = PlanningManager.Instance.gridArray[coords.Item1 + offset.row, coords.Item2 + offset.col];
-                    // Reset this cell's color back to blue if occupied, yellow if empty & dining, or white if empty and kitchen
-                    cell.GetComponent<Image>().color = cell.GetComponent<GridSlot>().GetOccupiedStatus() ? Color.blue : cell.GetComponent<GridSlot>().areaType == FurnitureArea.dining ? Color.yellow : Color.white;
-                }
-            }
+            cell.SetTint(cell.RestingColor());
         }
-        catch (IndexOutOfRangeException)
-        {
-            return;
-        }
+        hoverHighlighted.Clear();
+    }
+
+    private void Highlight(GridSlot cell, Color color)
+    {
+        cell.SetTint(color);
+        if (!hoverHighlighted.Contains(cell))
+            hoverHighlighted.Add(cell);
+    }
+
+    // A root cell's GridItem draws its own image on top of the cell, so it's tinted along with it
+    private void SetTint(Color color)
+    {
+        image.color = color;
+        GridItem item = GetComponentInChildren<GridItem>();
+        if (item != null)
+            item.image.color = color;
+    }
+
+    // Color a cell returns to after a hover: yellow if empty and dining, otherwise white (occupied cells show their sprite)
+    private Color RestingColor()
+    {
+        return !GetOccupiedStatus() && areaType == FurnitureArea.dining ? Color.yellow : Color.white;
     }
 
     public void ToggleAreaType()
