@@ -12,6 +12,10 @@ public class FuelDispenserLever : MonoBehaviour
 
     private FuelDispenser dispenser;
 
+    [SerializeField]
+    private PourStream stream;
+    public PourStream Stream => stream;
+
     private void Awake()
     {
         dispenser = GetComponentInParent<FuelDispenser>();

@@ -3,8 +3,8 @@ using DG.Tweening;
 using UnityEngine;
 
 // One machine with several spouts sharing a single cup holder. Pulling a spout's lever snaps the
-// holder under that spout and starts pouring; pulling the same lever again stops. Pulling a
-// different lever mid-pour stops the current pour, snaps over, and pours from the new spout.
+// holder under that spout and starts pouring; pulling the same lever again stops. While a lever
+// is held, pulling a different one only half-pulls and springs back; release the held one first.
 // Levers forward their use here through FuelDispenserLever, so this class must NOT define OnUse
 // (PlayerInteractions uses SendMessageUpwards, which would call it too).
 public class FuelDispenser : MonoBehaviour
@@ -108,6 +108,11 @@ public class FuelDispenser : MonoBehaviour
                 Debug.LogError($"{nameof(FuelDispenser)}: lever {lever.name} has no fuel assigned.", lever);
                 valid = false;
             }
+            if (lever.Stream == null)
+            {
+                Debug.LogError($"{nameof(FuelDispenser)}: lever {lever.name} has no PourStream driver.", lever);
+                valid = false;
+            }
         }
         if (cupHolder == null)
         {
@@ -141,16 +146,18 @@ public class FuelDispenser : MonoBehaviour
             return;
         }
 
-        Cup cup = GetSlottedCup();
-        if (cup == null)
+        // Only one lever at a time: another lever must be released before this one will engage
+        if (activeLever != -1)
         {
             NullPull(index);
             return;
         }
 
-        if (activeLever != -1)
+        Cup cup = GetSlottedCup();
+        if (cup == null)
         {
-            Release();
+            NullPull(index);
+            return;
         }
 
         activeLever = index;
@@ -197,6 +204,11 @@ public class FuelDispenser : MonoBehaviour
 
         pouringCup = cup;
         cup.StartFill(levers[index].Fuel);
+        PourStream stream = levers[index].Stream;
+        if (stream != null && cup.Liquid != null)
+        {
+            stream.Begin(cup.Liquid, levers[index].Fuel);
+        }
         AudioManager.Instance.PlaySFX(AudioManager.Instance.pourCoffee, cup.transform.position);
     }
 
@@ -207,6 +219,11 @@ public class FuelDispenser : MonoBehaviour
         if (pouringCup != null)
         {
             pouringCup.StopFill();
+            PourStream stream = levers[activeLever].Stream;
+            if (stream != null)
+            {
+                stream.End();
+            }
             pouringCup = null;
         }
         TweenLever(activeLever, 0f);

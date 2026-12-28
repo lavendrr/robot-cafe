@@ -14,6 +14,15 @@ public class Cup : MonoBehaviour
     Material liquidMaterial;
     [SerializeField]
     Liquid liquid;
+    public Liquid Liquid
+    {
+        get
+        {
+            if (liquid == null && drinkMeshRenderer != null)
+                liquid = drinkMeshRenderer.GetComponent<Liquid>();
+            return liquid;
+        }
+    }
     public Drink drink = new();
 
     // Order bases were first poured in; drives bottom -> top layer stacking.
