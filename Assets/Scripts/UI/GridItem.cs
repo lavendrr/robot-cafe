@@ -43,8 +43,7 @@ public class GridItem : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
         /*
         * Synchronize itemCoords with the new rotation
         * Use the furnitureData.gridOffsets as the canonical unrotated offsets,
-        * then apply 90 degree rotation to the offset coords
-        * as many times as needed to achieve the desired rotation
+        * then rotate each one to match (CafeLayoutManager rotates them the same way)
         */
         if (furnitureData == null || furnitureData.gridOffsets == null)
         {
@@ -52,21 +51,7 @@ public class GridItem : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDrag
             return;
         }
 
-        itemCoords = new List<GridCoord>(furnitureData.gridOffsets);
-
-        int normalized = ((rotation % 360) + 360) % 360;
-        int steps = (normalized / 90) % 4;
-
-        for (int s = 0; s < steps; s++)
-        {
-            for (int i = 0; i < itemCoords.Count; i++)
-            {
-                GridCoord temp = itemCoords[i];
-                temp.col = itemCoords[i].row;
-                temp.row = itemCoords[i].col * -1;
-                itemCoords[i] = temp;
-            }
-        }
+        itemCoords = furnitureData.gridOffsets.ConvertAll(offset => offset.Rotated(rotation));
     }
 
     public void RotateCounterclockwise()

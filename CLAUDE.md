@@ -31,6 +31,7 @@ State changes broadcast via `OnStateChanged` delegate. Pausability is per-state 
 - **Event-driven coordination** — managers subscribe to `StateManager.OnStateChanged` and `StateManager.OnGamePausedChanged` rather than polling or calling each other directly
 - **ScriptableObjects** — `FurnitureData` is a ScriptableObject asset; furniture data lives in assets, not in scene objects or code
 - **Serializable save types** — runtime types (e.g. `CafeElement`) have separate serializable counterparts for JSON; don't conflate the two
+- **Furniture prefab orientation** — the prefab origin is the center of the root cell, the front faces +Z (back −Z), and `gridOffsets` columns run toward −X and rows toward +Z, matching `CafeLayoutManager.ConvertGridToWorldPosition`. Layout editor rotation is counterclockwise on screen, so world yaw is its negation. Walls, corners and the delivery window follow the same convention, with their back facing outside the cafe (`CafeEdges`). After changing a furniture prefab, re-bake its icons with **Robot Cafe → Bake All Furniture Icons** (`FurnitureIconBaker`).
 
 ## Scene Structure
 

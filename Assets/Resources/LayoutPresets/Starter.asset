@@ -43,4 +43,4 @@ MonoBehaviour:
     rootGridCoord:
       col: 4
       row: 5
-    rotation: 0
+    rotation: 180

@@ -135,19 +135,21 @@ public static class CafeLayoutValidator
         if (layout.deliveryTileData == null || layout.deliveryTileData.gridOffsets == null)
             return;
 
-        int deliveryTileWidth = layout.deliveryTileData.gridOffsets.Count + 1;
+        CafeEdges.DeliveryWindow window = CafeEdges.GetDeliveryWindow(layout);
+        int deliveryTileWidth = window.cells.Count;
 
-        // The delivery window is the tile plus an endcap on each side; along its edge the full
-        // footprint runs from (root - deliveryTileWidth) to (root + 1), mirroring
-        // CafeLayoutManager.PopulateWalls. That whole footprint must sit strictly between the
-        // two corners, i.e. within indices [1 .. edgeLength - 2].
+        // The delivery window is the tile plus an endcap on each side, laid out along its edge as in
+        // CafeLayoutManager.PopulateWalls. That whole footprint must sit strictly between the two
+        // corners, i.e. within indices [1 .. edgeLength - 2].
         bool horizontalEdge = root.row == 0 || root.row == height - 1;
         int edgeLength = horizontalEdge ? width : height;
         int rootIndex = horizontalEdge ? root.col : root.row;
         string axis = horizontalEdge ? "column" : "row";
 
-        int footprintLow = rootIndex - deliveryTileWidth; // far endcap
-        int footprintHigh = rootIndex + 1;                // near endcap
+        int nearIndex = horizontalEdge ? window.nearEndcap.col : window.nearEndcap.row;
+        int farIndex = horizontalEdge ? window.farEndcap.col : window.farEndcap.row;
+        int footprintLow = System.Math.Min(nearIndex, farIndex);
+        int footprintHigh = System.Math.Max(nearIndex, farIndex);
 
         if (footprintLow < 0 || footprintHigh > edgeLength - 1)
         {
