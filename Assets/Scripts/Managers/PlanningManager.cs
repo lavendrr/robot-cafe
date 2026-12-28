@@ -17,8 +17,6 @@ public class PlanningManager : MonoBehaviour
 
     [SerializeField]
     private GameObject gridObj, catalogGridContent, tooltipPanel, cellPrefab, catalogIconPrefab, gridItemPrefab;
-    [SerializeField]
-    private Sprite deliveryTileSprite;
     public GameObject[,] gridArray;
     [SerializeField]
     public List<FurnitureData> testFurniture;
@@ -84,15 +82,23 @@ public class PlanningManager : MonoBehaviour
                 clone.name = string.Format("Cell {0}, {1}", row, col);
                 // Save it to the corresponding spot in the array
                 gridArray[row, col] = clone;
-                // Color it orange if it's a delivery tile
-                if (layout.deliveryTileCoords.col == col && layout.deliveryTileCoords.row == row)
-                {
-                    clone.GetComponent<Image>().sprite = deliveryTileSprite;
-                }
             }
         }
 
+        PlaceDeliveryWindow(layout);
         LoadFurnitureIntoGrid(layout);
+    }
+
+    // Reserves the delivery window's cells and shows its grid sprites, placed and rotated the way the
+    // shift spawns it (see CafeLayoutManager.PopulateWalls)
+    private void PlaceDeliveryWindow(LevelLayout layout)
+    {
+        if (layout.deliveryTileData == null)
+            return;
+
+        CafeEdges.DeliveryWindow window = CafeEdges.GetDeliveryWindow(layout);
+        List<GridSlot> cells = window.cells.ConvertAll(cell => gridArray[cell.row, cell.col].GetComponent<GridSlot>());
+        GridSlot.OccupyCells(cells, layout.deliveryTileData.gridSprites, window.rotation);
     }
 
     public void LoadFurnitureIntoGrid(LevelLayout layout)
