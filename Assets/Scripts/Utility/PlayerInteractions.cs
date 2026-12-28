@@ -150,6 +150,11 @@ public class PlayerInteractions : MonoBehaviour
         return grabbedObject != null;
     }
 
+    public GameObject GetGrabbedObject()
+    {
+        return grabbedObject;
+    }
+
     void OnPause()
     {
         StateManager.Instance.SetGamePaused(true);
@@ -171,7 +176,7 @@ public class PlayerInteractions : MonoBehaviour
         if (type == InteractableType.Usable)
         {
             // Walks up from the Usable collider so a handler can live on a parent
-            obj.SendMessageUpwards("OnUse", grabbedObject, SendMessageOptions.DontRequireReceiver);
+            obj.SendMessageUpwards("OnUse", SendMessageOptions.DontRequireReceiver);
         }
     }
 
