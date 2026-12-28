@@ -21,3 +21,5 @@ MonoBehaviour:
   tooltipText: 
   isSellable: 1
   validAreas: 0000000001000000
+  bakeGridIcon: 0
+  bakeCatalogIcon: 0

@@ -21,4 +21,10 @@ public class FurnitureData : ScriptableObject
     public string tooltipText;
     public Boolean isSellable;
     public List<FurnitureArea> validAreas;
+
+    [Header("Icon Baking")]
+    [Tooltip("Generate gridSprites with Robot Cafe > Bake All Furniture Icons")]
+    public bool bakeGridIcon = true;
+    [Tooltip("Generate catalogSprite with Robot Cafe > Bake All Furniture Icons")]
+    public bool bakeCatalogIcon = true;
 }
