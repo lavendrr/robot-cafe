@@ -7,6 +7,19 @@ public struct GridCoord
 {
     public int col;
     public int row;
+
+    // Rotates an offset in 90° steps, counterclockwise on the blueprint grid like the layout editor
+    // turns items. One step maps (col, row) to (row, -col).
+    public GridCoord Rotated(int rotation)
+    {
+        int steps = (((rotation % 360) + 360) % 360) / 90;
+        GridCoord result = this;
+        for (int s = 0; s < steps; s++)
+        {
+            result = new GridCoord { col = result.row, row = -result.col };
+        }
+        return result;
+    }
 }
 
 [CreateAssetMenu(fileName = "FD_New", menuName = "Furniture Data")]

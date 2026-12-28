@@ -144,56 +144,20 @@ public class CafeLayoutManager : MonoBehaviour
         int width = layout.dimensions.cols;
         int height = layout.dimensions.rows;
 
-        (int col, int row) deliveryTileRoot = layout.deliveryTileCoords;
-        int deliveryTileWidth = layout.deliveryTileData.gridOffsets.Count + 1;
+        CafeEdges.DeliveryWindow window = CafeEdges.GetDeliveryWindow(layout);
+        bool InBounds(GridCoord c) => c.col >= 0 && c.col < width && c.row >= 0 && c.row < height;
+        bool IsCornerCell(GridCoord c) => (c.col == 0 || c.col == width - 1) && (c.row == 0 || c.row == height - 1);
+        bool Matches(GridCoord c, int col, int row) => c.col == col && c.row == row;
 
-        // Compute the two adjacent edge tiles beside the delivery tile (left and right along the edge)
-        (int col, int row)? leftAdjacent = null;
-        (int col, int row)? rightAdjacent = null;
-
-        if (deliveryTileRoot.row == 0) // Top edge -> left/right along columns
-        {
-            leftAdjacent = (deliveryTileRoot.col - deliveryTileWidth, deliveryTileRoot.row);
-            rightAdjacent = (deliveryTileRoot.col + 1, deliveryTileRoot.row);
-        }
-        else if (deliveryTileRoot.col == width - 1) // Right edge -> up/down along rows
-        {
-            leftAdjacent = (deliveryTileRoot.col, deliveryTileRoot.row - deliveryTileWidth); // up
-            rightAdjacent = (deliveryTileRoot.col, deliveryTileRoot.row + 1); // down
-        }
-        else if (deliveryTileRoot.row == height - 1) // Bottom edge -> left/right along columns
-        {
-            leftAdjacent = (deliveryTileRoot.col - deliveryTileWidth, deliveryTileRoot.row);
-            rightAdjacent = (deliveryTileRoot.col + 1, deliveryTileRoot.row);
-        }
-        else if (deliveryTileRoot.col == 0) // Left edge -> up/down along rows
-        {
-            leftAdjacent = (deliveryTileRoot.col, deliveryTileRoot.row - deliveryTileWidth); // up
-            rightAdjacent = (deliveryTileRoot.col, deliveryTileRoot.row + 1); // down
-        }
-
-        // Filter out-of-bounds adjacent tiles
-        bool leftValid = leftAdjacent.HasValue && leftAdjacent.Value.col >= 0 && leftAdjacent.Value.col < width && leftAdjacent.Value.row >= 0 && leftAdjacent.Value.row < height;
-        bool rightValid = rightAdjacent.HasValue && rightAdjacent.Value.col >= 0 && rightAdjacent.Value.col < width && rightAdjacent.Value.row >= 0 && rightAdjacent.Value.row < height;
+        // Filter out-of-bounds endcap tiles
+        bool nearValid = InBounds(window.nearEndcap);
+        bool farValid = InBounds(window.farEndcap);
 
         // Prevents the delivery window from being adjacent to a corner (no current support for corner window endcaps)
-        if (leftValid)
+        if ((nearValid && IsCornerCell(window.nearEndcap)) || (farValid && IsCornerCell(window.farEndcap)))
         {
-            var t = leftAdjacent.Value;
-            if ((t.col == 0 || t.col == width - 1) && (t.row == 0 || t.row == height - 1))
-            {
-                Debug.LogError("Invalid Delivery Tile. Left adjacent tile is a corner.");
-                return;
-            }
-        }
-        if (rightValid)
-        {
-            var t = rightAdjacent.Value;
-            if ((t.col == 0 || t.col == width - 1) && (t.row == 0 || t.row == height - 1))
-            {
-                Debug.LogError("Invalid Delivery Tile. Right adjacent tile is a corner.");
-                return;
-            }
+            Debug.LogError("Invalid Delivery Tile. A window endcap tile is a corner.");
+            return;
         }
 
         for (int col = 0; col < width; col++)
@@ -214,7 +178,7 @@ public class CafeLayoutManager : MonoBehaviour
                 bool isCorner = (isLeftEdge || isRightEdge) && (isBottomEdge || isTopEdge);
 
                 // Check if this is the delivery tile
-                bool isDeliveryTile = IsDeliveryTile(layout, col, row);
+                bool isDeliveryTile = window.cells.Exists(c => Matches(c, col, row));
 
                 // If this is the delivery tile, handle instantiation (or error if it's a corner)
                 if (isDeliveryTile)
@@ -231,14 +195,8 @@ public class CafeLayoutManager : MonoBehaviour
                         continue;
                     }
 
-                    Quaternion deliveryRotation = Quaternion.identity;
-                    if (isTopEdge) deliveryRotation = Quaternion.Euler(0, 0, 0);
-                    else if (isRightEdge) deliveryRotation = Quaternion.Euler(0, 90, 0);
-                    else if (isBottomEdge) deliveryRotation = Quaternion.Euler(0, 180, 0);
-                    else if (isLeftEdge) deliveryRotation = Quaternion.Euler(0, 270, 0);
-
                     Vector3 deliveryPos = ConvertGridToWorldPosition(col, row);
-                    GameObject deliveryInstance = Instantiate(layout.deliveryTileData.prefab, deliveryPos, deliveryRotation);
+                    GameObject deliveryInstance = Instantiate(layout.deliveryTileData.prefab, deliveryPos, GridRotationToWorld(window.rotation));
                     deliveryInstance.name = $"DeliveryTile{col}_{row}";
                     deliveryWindowObject = deliveryInstance;
                     if (CafeRoot != null)
@@ -247,62 +205,38 @@ public class CafeLayoutManager : MonoBehaviour
                     continue;
                 }
 
-                bool isLeftWindowAdj = leftValid && col == leftAdjacent.Value.col && row == leftAdjacent.Value.row;
-                bool isRightWindowAdj = rightValid && col == rightAdjacent.Value.col && row == rightAdjacent.Value.row;
-                bool isWindowAdj = isLeftWindowAdj || isRightWindowAdj;
+                bool isNearEndcap = nearValid && Matches(window.nearEndcap, col, row);
+                bool isFarEndcap = farValid && Matches(window.farEndcap, col, row);
+                bool isWindowAdj = isNearEndcap || isFarEndcap;
 
                 GameObject wallPrefab;
-                Quaternion rotation = Quaternion.identity;
+                int rotation;
 
                 if (isCorner)
                 {
                     wallPrefab = layout.cornerWallPrefab;
-                    if (isLeftEdge && isTopEdge) rotation = Quaternion.Euler(0, 0, 0);
-                    else if (isRightEdge && isTopEdge) rotation = Quaternion.Euler(0, 90, 0);
-                    else if (isRightEdge && isBottomEdge) rotation = Quaternion.Euler(0, 180, 0);
-                    else if (isLeftEdge && isBottomEdge) rotation = Quaternion.Euler(0, 270, 0);
+                    rotation = CafeEdges.CornerRotation(col, row);
                 }
                 else
                 {
-                    if (isWindowAdj)
-                    {
-                        wallPrefab = layout.windowEndcapPrefab;
-                    }
-                    else
-                    {
-                        wallPrefab = layout.straightWallPrefab;
-                    }
-
-                    if (isTopEdge) rotation = Quaternion.Euler(0, 0, 0);
-                    else if (isRightEdge) rotation = Quaternion.Euler(0, 90, 0);
-                    else if (isBottomEdge) rotation = Quaternion.Euler(0, 180, 0);
-                    else if (isLeftEdge) rotation = Quaternion.Euler(0, 270, 0);
+                    wallPrefab = isWindowAdj ? layout.windowEndcapPrefab : layout.straightWallPrefab;
+                    rotation = CafeEdges.EdgeRotation(col, row, width, height);
                 }
 
                 Vector3 wallPosition = ConvertGridToWorldPosition(col, row);
-                GameObject wallInstance = Instantiate(wallPrefab, wallPosition, rotation);
+                GameObject wallInstance = Instantiate(wallPrefab, wallPosition, GridRotationToWorld(rotation));
 
-                // If this is the right adjacent window endcap, flip its local scale on the appropriate axis.
-                if (isRightWindowAdj)
+                // The endcap beside the root cell is mirrored along the edge, which is the prefab's local X on every edge
+                if (isNearEndcap)
                 {
                     Vector3 s = wallInstance.transform.localScale;
-                    float yaw = rotation.eulerAngles.y % 360f;
-                    // For horizontal-facing walls (0 or 180) mirror X; for vertical-facing (90 or 270) mirror Z
-                    if (Mathf.Approximately(yaw, 0f) || Mathf.Approximately(yaw, 180f))
-                    {
-                        s.x *= -1f;
-                    }
-                    else
-                    {
-                        s.z *= -1f;
-                    }
+                    s.x *= -1f;
                     wallInstance.transform.localScale = s;
                 }
 
                 if (isWindowAdj)
                 {
-                    if (isLeftWindowAdj) wallInstance.name = $"WindowEndcap_Left{col}_{row}";
-                    else wallInstance.name = $"WindowEndcap_Right{col}_{row}";
+                    wallInstance.name = isNearEndcap ? $"WindowEndcap_Near{col}_{row}" : $"WindowEndcap_Far{col}_{row}";
                 }
                 else
                 {
@@ -359,7 +293,7 @@ public class CafeLayoutManager : MonoBehaviour
             }
 
             Vector3 spawnPosition = ConvertGridToWorldPosition(element.rootGridCoord.col, element.rootGridCoord.row);
-            GameObject furnitureInstance = Instantiate(furniturePrefab, spawnPosition, Quaternion.Euler(0, element.rotation, 0));
+            GameObject furnitureInstance = Instantiate(furniturePrefab, spawnPosition, GridRotationToWorld(element.rotation));
             furnitureInstance.name = element.furnitureData.furnitureName;
             if (CafeRoot != null)
             {
@@ -374,14 +308,18 @@ public class CafeLayoutManager : MonoBehaviour
         }
     }
 
-    // True if the furniture's back (prefab +Z) faces an outer wall. Walls sit on the edge cells, so
+    // The layout editor turns items counterclockwise on screen, but a positive world yaw turns
+    // clockwise seen from above, so the yaw is negated
+    private static Quaternion GridRotationToWorld(int rotation) => Quaternion.Euler(0f, -rotation, 0f);
+
+    // True if the furniture's back (prefab -Z) faces an outer wall. Walls sit on the edge cells, so
     // that means some footprint cell is on an edge and one step backwards from it leaves the grid.
-    // Offsets are used unrotated, matching GridSlot.AttemptItemSlot, so both agree on the footprint.
+    // Offsets are rotated like GridItem.SetRotation does, so both agree on the footprint.
     private static bool IsAgainstWall(LevelLayout layout, CafeElement element)
     {
-        // Prefab back is +Z; yaw it into world space, then into grid space. Columns run toward -X
+        // Prefab back is -Z; yaw it into world space, then into grid space. Columns run toward -X
         // and rows toward +Z (see ConvertGridToWorldPosition), so col flips sign.
-        Vector3 back = Quaternion.Euler(0, element.rotation, 0) * Vector3.forward;
+        Vector3 back = GridRotationToWorld(element.rotation) * Vector3.back;
         int backCol = -Mathf.RoundToInt(back.x);
         int backRow = Mathf.RoundToInt(back.z);
 
@@ -403,7 +341,8 @@ public class CafeLayoutManager : MonoBehaviour
         {
             foreach (GridCoord offset in offsets)
             {
-                if (StepLeavesGrid(root.col + offset.col, root.row + offset.row))
+                GridCoord rotated = offset.Rotated(element.rotation);
+                if (StepLeavesGrid(root.col + rotated.col, root.row + rotated.row))
                     return true;
             }
         }
@@ -428,41 +367,6 @@ public class CafeLayoutManager : MonoBehaviour
     private void UpdateTestLayout()
     {
         TestLayout = activePreset != null ? activePreset.ToLevelLayout() : new LevelLayout();
-    }
-
-    private bool IsDeliveryTile(LevelLayout layout, int col, int row)
-    {
-        if (layout == null || layout.deliveryTileData == null || layout.deliveryTileData.gridOffsets == null)
-            return false;
-
-        int width = layout.dimensions.cols;
-        int height = layout.dimensions.rows;
-
-        (int col, int row) root = layout.deliveryTileCoords;
-        int deliveryTileWidth = layout.deliveryTileData.gridOffsets.Count + 1;
-        if (deliveryTileWidth < 1) deliveryTileWidth = 1;
-
-        // Exact root tile is always part of the delivery tile
-        if (col == root.col && row == root.row)
-            return true;
-
-        // Horizontal edge (top or bottom): tile spans columns [root.col - (w-1) .. root.col] on the same row
-        if (root.row == 0 || root.row == height - 1)
-        {
-            int startCol = root.col - (deliveryTileWidth - 1);
-            int endCol = root.col;
-            return row == root.row && col >= startCol && col <= endCol;
-        }
-
-        // Vertical edge (left or right): tile spans rows [root.row - (w-1) .. root.row] on the same column
-        if (root.col == 0 || root.col == width - 1)
-        {
-            int startRow = root.row - (deliveryTileWidth - 1);
-            int endRow = root.row;
-            return col == root.col && row >= startRow && row <= endRow;
-        }
-
-        return false;
     }
 
 #if UNITY_EDITOR
